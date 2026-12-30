@@ -161,7 +161,7 @@ const STAND = (b, d) => newPose({ hp: [0, -.014 + b * .004 - d * .03, 0], sp: [b
 const SMUG = (b) => newPose({ hp: [0, -.012 + b * .004, 0], hr: [0, 0, .04], sp: [-.06, 0, 0], hd: [-.10, Math.sin(S.t * .9) * .2, .06], lh: [.13, -.30, -.02], rh: [.13, -.30, -.02], le: [1, 0, -.4], re: [1, 0, -.4] });
 const turn = (o, to, dt, k = 10) => { let d = (to - o.ry) % 6.2832; if (d > Math.PI) d -= 6.2832; if (d < -Math.PI) d += 6.2832; o.ry += d * (1 - Math.exp(-dt * k)); };
 const walkTo = (ch, who, c, sp, on) => { if (on) { if (loco[who] !== c) { loco[who] = c; ch.mo(CL[c], { loop: true, speed: sp, fade: .2, to: c === 'Walking' ? 1.03 : 3.0 }); } else if (ch.m) ch.m.sp = sp; } else if (loco[who]) { loco[who] = ''; ch.moStop(); } };
-const bound = (p) => { const n = cam.aspect < 1; p.x = clamp(p.x, n ? -1.2 : -1.9, n ? 1.3 : 2.0); p.z = clamp(p.z, -1.45, 1.15); };
+const bound = (p) => { const n = cam.aspect < 1; p.x = clamp(p.x, n ? -1.2 : -1.9, n ? 1.3 : 2.0); p.z = clamp(p.z, -1.45, 1.15); const x = p.x - CHAIR.x, z = p.z - CHAIR.z, d = Math.hypot(x, z); if (d < .92) { p.x = CHAIR.x + x / d * .92; p.z = CHAIR.z + z / d * .92; } }; // and not into the armchair
 
 /* ---------- loop ---------- */
 let last = 0, shake = 0, stop = 0; const look = V(0, 1.0, 0), eyeP = V(0, 1.7, 5.4), key = {}; let stepT = 0, spd = [];
@@ -184,9 +184,10 @@ function stepT_(dt) {
   } else if (S.mode === 'end') {
     if (t.dance) turn(t, 0, dt, 6);
     else if (t.walk) { const c = V(CHAIR.x + Math.sin(CHAIR.ry) * .62, 0, CHAIR.z + Math.cos(CHAIR.ry) * .62), d = V().subVectors(c, t.p), l = d.length(); walkTo(T, 'T', 'Walking', 1.7, true); if (l < .08) { t.walk = false; t.sit = true; loco.T = ''; T.moStop(); T.mo(CL['Sitting Laughing'], { from: 1.2, to: 8, loop: true, fade: .35 }); setTimeout(panel, 900); } else { t.p.addScaledVector(d, Math.min(1, dt * 1.6 / l)); turn(t, Math.atan2(d.x, d.z), dt); } }
-    else if (t.sit) { turn(t, CHAIR.ry, dt, 9); const g = V(CHAIR.x + Math.sin(CHAIR.ry) * .16, 0, CHAIR.z + Math.cos(CHAIR.ry) * .16); t.p.lerp(g, 1 - Math.exp(-dt * 6)); t.y = lerp(t.y, .16, 1 - Math.exp(-dt * 6)); }
+    else if (t.sit) { turn(t, CHAIR.ry, dt, 9); const g = V(CHAIR.x + Math.sin(CHAIR.ry) * CHAIR.sit, 0, CHAIR.z + Math.cos(CHAIR.ry) * CHAIR.sit); t.p.lerp(g, 1 - Math.exp(-dt * 6)); }
   }
   if (S.mode !== 'end') t.sit = t.walk = t.dance = false; if (!t.sit) t.y = lerp(t.y, 0, 1 - Math.exp(-dt * 12));
+  T.seat = lerp(T.seat, t.sit ? 1 : 0, 1 - Math.exp(-dt * (t.sit ? 7 : 14)));
   T.root.position.set(t.p.x, t.y, t.p.z); T.root.rotation.y = t.ry; T.update(dt, base);
 }
 /** after the first hit Bully runs for it; the more he has taken, the slower and wobblier he gets */
@@ -233,7 +234,7 @@ function stepThings(dt) {
 }
 function camera(dt) {
   const wide = clamp(1.55 / cam.aspect, 1, 2.0), mid = V((t.p.x + m.p.x) / 2, 0, (t.p.z + m.p.z) / 2), sep = Math.abs(t.p.x - m.p.x); let e = V(mid.x * .85, 1.72, 4.25 + Math.max(0, sep - 1.4) * .5 + mid.z * .4), l = V(mid.x * .9, .72 + m.y * .3, mid.z * .5);
-  if (S.mode === 'title') { e = V(.0, 1.35, 3.6); l = V(0, 1.12, 0); } if (atk?.pow) e.z -= .45; if (S.mode === 'end') { if (t.sit) { e = V(-.9, 1.45, 3.3); l = V(-1.3, .62, -1); } else { e = V(mid.x * .6, 1.5, 4.1); l.y = .85; } }
+  if (S.mode === 'title') { e = V(.0, 1.35, 3.6); l = V(0, 1.12, 0); } if (atk?.pow) e.z -= .45; if (S.mode === 'end') { if (t.sit) { e = V(-.9, 1.45, 3.3); l = V(innerWidth < innerHeight ? -2.1 : -1.3, .62, -1); } else { e = V(mid.x * .6, 1.5, 4.1); l.y = .85; } }
   e.z = Math.min(4.9, l.z + (e.z - l.z) * (wide > 1 ? wide : 1)); const fov = (S.mode === 'play' ? 40 : 36) * (wide > 1.25 ? Math.min(1.75, 1 + (wide - 1.25) * .75) : 1); if (Math.abs(cam.fov - fov) > .1) { cam.fov = lerp(cam.fov, fov, .2); cam.updateProjectionMatrix(); }
   const k = 1 - Math.exp(-dt * 4); eyeP.lerp(e, k); look.lerp(l, k); shake *= Math.exp(-dt * 9); const q = calm ? 0 : shake; cam.position.set(eyeP.x + R(-q, q), eyeP.y + R(-q, q), eyeP.z); cam.lookAt(look.x + R(-q, q) * .5, look.y, look.z);
 }

@@ -64,6 +64,13 @@ export async function loadCharacter(url, who) { // url, or the file's bytes
   return new Character(gltf, who);
 }
 
+/** Tombik's hair mesh has a hidden strip that hangs down inside the neck and swung out through the collar when he leaned back: drop it */
+function trimHair(g, low = .06) {
+  const p = g.attributes.position, I = g.index.array, out = [];
+  for (let i = 0; i < I.length; i += 3) if (Math.min(p.getY(I[i]), p.getY(I[i + 1]), p.getY(I[i + 2])) > low) out.push(I[i], I[i + 1], I[i + 2]);
+  if (out.length < I.length) g.setIndex(out);
+}
+
 class Character {
   constructor(gltf, who) {
     this.who = who; this.T = who === 'T';
@@ -72,7 +79,7 @@ class Character {
     
     gltf.scene.traverse((o) => {
       if (o.isBone) this.b[o.name.replace('mixamorig', '')] = o;
-      if (o.isMesh && /^head_/.test(o.material.name)) { this.hm[o.name] = o; o.material = dressHead(o, this.T); this.mats.push(o.material); o.castShadow = o.receiveShadow = !/^(eye|teeth|tongue)/.test(o.name); o.frustumCulled = false; this.parts[o.name] = o; return; }
+      if (o.isMesh && /^head_/.test(o.material.name)) { this.hm[o.name] = o; if (o.name === 'hair') trimHair(o.geometry); o.material = dressHead(o, this.T); this.mats.push(o.material); o.castShadow = o.receiveShadow = !/^(eye|teeth|tongue)/.test(o.name); o.frustumCulled = false; this.parts[o.name] = o; return; }
       if (o.isSkinnedMesh) {
         o.material = dress(o.material.name, '#ffffff', this.T); o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
         // colours were picked in sRGB; the renderer wants linear
@@ -84,11 +91,15 @@ class Character {
     });
     this.rest = {}; gltf.scene.updateMatrixWorld(true);
     for (const n in this.b) this.rest[n] = this.b[n].getWorldPosition(new THREE.Vector3());
+    // inner collar: keeps bare neck from showing through the gap under the hood
+    const ic = new THREE.Mesh(new THREE.CylinderGeometry(.097, .118, .135, 32, 1, true), new THREE.MeshStandardMaterial({ color: this.T ? '#16243d' : '#26251f', roughness: .95, side: THREE.DoubleSide }));
+    ic.position.set(0, 1.168, -.01).sub(this.rest.Spine2); ic.receiveShadow = true; ic.frustumCulled = false; this.b.Spine2.add(ic);
     this.limb = {};
     for (const s of ['Left', 'Right']) {
       this.limb[s + 'A'] = this.mkLimb(s + 'Arm', s + 'ForeArm', s + 'Hand', new THREE.Vector3(0, 0, -1));
       this.limb[s + 'L'] = this.mkLimb(s + 'UpLeg', s + 'Leg', s + 'Foot', new THREE.Vector3(0, 0, 1));
     }
+    this.seat = 0; this.tap = 0;
     this.pose = newPose(); this.cur = newPose(); this.from = newPose(); this.act = null; this.w = 0;
     this.sq = 1; this.sqv = 0;       // squash spring
     this.jig = new THREE.Vector2(); this.jigv = new THREE.Vector2();
@@ -153,7 +164,7 @@ class Character {
     const s = Math.min(dt, .033); this.sqv += ((1 - this.sq) * 260 - this.sqv * 13) * s; this.sq += this.sqv * s; const q = clamp(this.sq, .22, 1.6);
     this.body.scale.set(1 / Math.sqrt(q), q, 1 / Math.sqrt(q));
     this.jigv.x += (-this.jig.x * 190 - this.jigv.x * 7) * s; this.jigv.y += (-this.jig.y * 190 - this.jigv.y * 7) * s; this.jig.addScaledVector(this.jigv, s);
-    this.apply(out); this.moStep(dt); this.updateFace(dt);
+    this.apply(out); this.moStep(dt); if (this.seat > .01) this.sit(dt); this.updateFace(dt);
     for (const m of this.mats) m.userData.flash.value = Math.max(0, m.userData.flash.value - dt * 7);
   }
   /** play an Adobe move. o: {from,to,speed,root:[x,z],fade,out,loop,hold,on:{time:fn},done} (times are clip seconds) */
@@ -171,6 +182,20 @@ class Character {
     if (m.x > 0) { m.x = Math.max(0, m.x - dt / Math.max(.04, m.fade)); if (this.old) applyClip(this, this.old.c, this.old.t, 1, this.old.r, this.old.b); applyClip(this, m.c, m.t, 1 - m.x * m.x * (3 - 2 * m.x), m.r, m.b); return; }
     m.w = m.end ? m.w - dt / m.out : Math.min(1, m.w + dt / m.fade); if (m.w <= 0) { this.m = null; return; }
     applyClip(this, m.c, m.t, m.w * m.w * (3 - 2 * m.w), m.r, m.b);
+  }
+  /** sitting: hips on the cushion, both shoes flat on the carpet in front of the armchair, whatever the clip's own chair was like */
+  sit(dt) {
+    const b = this.b, w = this.seat, hp = b.Hips.position; this.tap += dt;
+    hp.y += (.485 + clamp(hp.y - .44, -.05, .05) * .3 - hp.y) * w; hp.z += (0 - hp.z) * w;
+    const hi = b.Hips.quaternion.clone().invert(), q = new THREE.Quaternion();
+    for (const [s, sx] of [['Left', 1], ['Right', -1]]) {
+      const up = b[s + 'UpLeg'], leg = b[s + 'Leg'], ft = b[s + 'Foot'], toe = b[s + 'ToeBase'], old = [up, leg, ft, toe].map((o) => o.quaternion.clone());
+      const beat = s === 'Right' ? Math.max(0, Math.sin(this.tap * 8)) * .22 : 0;
+      const tg = new THREE.Vector3(.185 * sx, .112 + beat * .09, .33 + (s === 'Left' ? .03 : 0)).sub(hp).applyQuaternion(hi).sub(up.position);
+      const fw = this.solve(this.limb[s + 'L'], tg, new THREE.Vector3(.18 * sx, .5, 1).applyQuaternion(hi).normalize());
+      ft.quaternion.copy(fw).invert().multiply(q.setFromEuler(_e.set(-beat, .28 * sx, 0, 'YXZ')).premultiply(hi)); toe.quaternion.identity();
+      [up, leg, ft, toe].forEach((o, i) => { q.copy(o.quaternion); o.quaternion.copy(old[i]).slerp(q, w); });
+    }
   }
   flash(k = .6) { for (const m of this.mats) m.userData.flash.value = k; }
   worldOf(bone, off = [0, 0, 0]) { return this.b[bone].localToWorld(v3(off)); }

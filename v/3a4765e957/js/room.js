@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 export const ROOM = { x: 3.6, z0: -2.5, z1: 2.6, h: 3.0 };
-export const CHAIR = { x: -2.55, z: -1.35, ry: .62 };
+export const CHAIR = { x: -2.55, z: -1.35, ry: .62, h: .72, sit: .25 }; // h: height scale, low enough for Tombik's short legs; sit: how far forward he sits
 export const COOLER = { x: 2.95, z: -2.12 };
 const tex = (w, h, f, rx, ry) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (rx) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); } return t; };
 const std = (color, roughness = .8, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...o });
@@ -48,7 +48,7 @@ export function buildRoom(scene) {
   const bottle = new THREE.Mesh(new THREE.LatheGeometry(pr, 36), new THREE.MeshPhysicalMaterial({ color: '#7cc4f2', roughness: .08, transparent: true, opacity: .45, side: THREE.DoubleSide, depthWrite: false })); wc.add(at(bottle, 0, .99, 0)); const wa = new THREE.Mesh(new THREE.CylinderGeometry(.137, .137, .24, 30), new THREE.MeshStandardMaterial({ color: '#3f9fe6', roughness: .1, transparent: true, opacity: .55 })); wc.add(at(wa, 0, 1.235, 0));
   R.bub = []; for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.SphereGeometry(.007 + (i % 3) * .004, 8, 8), new THREE.MeshBasicMaterial({ color: '#e9f7ff', transparent: true, opacity: .8 })); m.userData.p = i / 9; m.position.x = Math.sin(i * 2.3) * .08; m.position.z = Math.cos(i * 1.7) * .08; wc.add(m); R.bub.push(m); }
   // red armchair
-  const ch = new THREE.Group(); ch.position.set(CHAIR.x, 0, CHAIR.z); ch.rotation.y = CHAIR.ry; g.add(ch); R.chair = ch; const red = std('#b81f24', .62), red2 = std('#c92a2d', .6);
+  const ch = new THREE.Group(); ch.position.set(CHAIR.x, 0, CHAIR.z); ch.rotation.y = CHAIR.ry; ch.scale.y = CHAIR.h; g.add(ch); R.chair = ch; const red = std('#b81f24', .62), red2 = std('#c92a2d', .6);
   ch.add(at(rbox(.98, .30, .86, .08, red), 0, .27, 0), at(rbox(.66, .17, .70, .075, red2), 0, .43, .06)); const bk = rbox(.94, .82, .24, .11, red); bk.rotation.x = -.16; ch.add(at(bk, 0, .74, -.36)); const bc = rbox(.64, .52, .16, .075, red2); bc.rotation.x = -.16; ch.add(at(bc, 0, .74, -.24));
   for (const s of [-1, 1]) { ch.add(at(rbox(.20, .42, .84, .09, red), s * .43, .46, .02)); const rl = new THREE.Mesh(new THREE.CapsuleGeometry(.105, .66, 8, 20), red); rl.rotation.x = Math.PI / 2; rl.castShadow = rl.receiveShadow = true; ch.add(at(rl, s * .44, .64, .03)); for (const z of [-.34, .34]) { const l = new THREE.Mesh(new THREE.CylinderGeometry(.03, .02, .13, 14), std('#3a2416', .5)); l.castShadow = true; ch.add(at(l, s * .38, .065, z)); } }
   const btn = new THREE.SphereGeometry(.014, 10, 8); for (const [x, y] of [[-.16, .86], [.16, .86], [0, .74], [-.16, .62], [.16, .62]]) { const m = new THREE.Mesh(btn, std('#7d1015', .4)); ch.add(at(m, x, y, -.155 + (y - .74) * -.16)); }
