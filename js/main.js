@@ -133,7 +133,7 @@ function dropGear(dir) { if (!gear) return; const w = gear.getWorldPosition(V())
 function newRound() { Object.assign(m, { grip: 1, bolt: 0, rest: 0, runT: 0, goT: 0 });
   S.hits = 0; S.combo = 0; S.power = 0; S.mult = 1; S.dbl = S.giant = 0; pend = 0; S.mode = 'play'; T.moStop(); M.moStop(); M.heal(); M.hurt.wet = 0; atk = null; queued = false; if (flag) { flag.removeFromParent(); flag = null; }
   Object.assign(t, { ry: 1.4, y: 0, vy: 0 }); t.p.set(-1.0, 0, .5); m.p.set(1.0, 0, .3); m.v.set(0, 0, 0); Object.assign(m, { ry: -1.4, y: 0, vy: 0, st: 'walk', w: 0, spin: 0, spun: 0, tilt: 0, tv: 0, fall: false, roof: false }); m.goal.set(R(-.5, 1.5), 0, R(-.7, .8));
-  if (gear) gear.removeFromParent(); gear = null; gearHits = 0; const g = [null, 'pot', 'party', 'helmet', 'bucket'][(S.round - 1) % 5]; if (g) { gear = make[g](); gear.position.set(0, { pot: .215, party: .33, helmet: .22, bucket: .235 }[g], -.015); if (g === 'party') gear.rotation.z = -.2; M.b.Head.add(gear); }
+  if (gear) gear.removeFromParent(); gear = null; gearHits = 0; const g = [null, 'pot', 'party', 'helmet', 'bucket'][(S.round - 1) % 5]; if (g) { gear = make[g](); const [y, z, ...k] = { pot: [.27, 0, 1.12, 1.32, 1.12], party: [.42, -.015, 1, 1, 1], helmet: [.285, 0, 1.08, 1.25, 1.12], bucket: [.245, .02, 1.25, 1.1, 1.25] }[g]; gear.position.set(0, y, z); gear.scale.set(...k); if (g === 'party') gear.rotation.z = -.2; M.b.Head.add(gear); }
   equip(); document.body.className = 'play'; $('panel').hidden = true; setMusic(true); hud(); fx.word('Runde ' + S.round, S.round > 1 ? 'Bully hat sich vorbereitet' : 'lass alles raus', '#ffb400'); talk(S.round > 1 ? 'Ha! Jetzt bin ich geschützt!' : pick(TAUNT), 2.4); T.mood({}); M.mood({});
 }
 let flag = null, over = 0;
@@ -218,6 +218,7 @@ function stepM(dt) {
   else if (m.st === 'cry') { if (S.mode === 'end') { const k = Math.min(1, dt * .9); m.p.x += (.95 - m.p.x) * k; m.p.z += (-.55 - m.p.z) * k; } turn(m, .25 - m.p.x * .15, dt, 5); base = STAND(b, .8); if (M.hurt.tears && Math.random() < dt * 14) { const h = M.b.Head.localToWorld(V(0, .13, .2)); fx.tear(h, Math.random() < .5 ? 1 : -1); } if (flag) { const c = flag.getObjectByName('cloth').geometry.attributes.position; for (let i = 0; i < c.count; i++) c.setZ(i, Math.sin(S.t * 7 + c.getX(i) * 16) * .03 * (c.getX(i) + .16) * 3); c.needsUpdate = true; } }
   M.hurt.cream = Math.max(0, M.hurt.cream - dt * .12);
   const v = loud(); if (v > .03) { M.over = { ...(M.over || M.baseEx || {}), mo: .08 + v * 1.15 }; M.overT = Math.max(M.overT || 0, .07); }   // the mouth follows the recorded voice
+  M.lump.visible = !gear;
   M.root.position.set(m.p.x, m.y, m.p.z); M.root.rotation.y = m.ry; M.update(dt, base);
 }
 function stepThings(dt) {
